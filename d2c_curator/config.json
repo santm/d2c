@@ -1,0 +1,13 @@
+{
+  "brand_list": [
+    {"name": "Sleepy Owl Coffee", "url": "https://sleepyowl.co/collections/all", "category": "coffee"},
+    {"name": "boAt Lifestyle", "url": "https://www.boat-lifestyle.com/collections/all", "category": "accessories"}
+  ],
+  "output_dir": "data",
+  "posts_per_week": 5,
+  "products_per_post": 5,
+  "design_palettes": {
+    "coffee": ["#ffcc00", "#8b4513", "#ffffff"],
+    "accessories": ["#ff007f", "#000000", "#ffffff"]
+  }
+}

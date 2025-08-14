@@ -1,0 +1,31 @@
+# Web scraping
+requests
+beautifulsoup4
+lxml
+selenium 
+playwright
+# Google Sheets API (optional, if storing data in Sheets)
+gspread
+oauth2client
+
+# Data handling
+pandas
+numpy
+
+# Image & video generation
+Pillow
+moviepy
+
+# Caption generation (optional: OpenAI API or local models)
+openai
+python-dotenv
+
+# CLI automation & scheduling
+typer
+schedule
+
+# For CSV creation and file management
+python-slugify
+
+#pip install selenium playwright
+# playwright install
