@@ -1,84 +1,77 @@
-# scraper_agent.py
-import asyncio
+import requests
+from bs4 import BeautifulSoup
 import csv
-from playwright.async_api import async_playwright
+from pathlib import Path
 
 class ScraperAgent:
-    def __init__(self, config=None):
-        self.config = config
-        self.brands = [
-            {
-                "name": "Sleepy Owl Coffee",
-                "url": "https://sleepyowl.co/collections/all",
-                "category": "coffee"
-            },
-            {
-                "name": "boAt Lifestyle",
-                "url": "https://www.boat-lifestyle.com/collections/all",
-                "category": "electronics"
-            }
-        ]
-        self.output_csv = "data/products.csv"
+    def __init__(self, brand="Sleepy Owl Coffee", category="coffee",
+                 url="https://sleepyowl.co/collections/all",
+                 out_file="data/products.csv"):
+        self.brand = brand
+        self.category = category
+        self.url = url
+        self.out_file = Path(out_file)
+        self.out_file.parent.mkdir(parents=True, exist_ok=True)
 
-    async def scrape_brand(self, brand, page):
-        print(f"Scraping {brand['name']}...")
-        await page.goto(brand["url"])
-        await page.wait_for_timeout(3000)
+    def fetch_soup(self, url):
+        r = requests.get(url, timeout=10)
+        return BeautifulSoup(r.text, "html.parser")
 
+    def run(self):
+        print(f"Scraping {self.brand}...")
+
+        soup = self.fetch_soup(self.url)
         products = []
-        if "sleepyowl" in brand["url"]:
-            items = await page.query_selector_all(".product-grid-item")
-            for item in items:
-                name = await item.query_selector_eval(".product-title", "el => el.innerText")
-                price = await item.query_selector_eval(".money", "el => el.innerText")
-                image_url = await item.query_selector_eval("img", "el => el.src")
-                url = await item.query_selector_eval("a", "el => el.href")
+
+        # STEP 1: grab all product links
+        product_links = []
+        for a in soup.select("a[href*='/products/']"):
+            href = a.get("href")
+            if href and href.startswith("/products/"):
+                product_links.append("https://sleepyowl.co" + href.split("?")[0])
+        product_links = list(set(product_links))  # dedupe
+
+        # STEP 2: visit each product page
+        for link in product_links:
+            try:
+                psoup = self.fetch_soup(link)
+
+                # product name
+                name = ""
+                meta_title = psoup.select_one("meta[property='og:title']")
+                if meta_title:
+                    name = meta_title["content"]
+
+                # product image
+                image_url = ""
+                meta_img = psoup.select_one("meta[property='og:image']")
+                if meta_img:
+                    image_url = meta_img["content"]
+
+                # product price (try Shopify JSON if available)
+                price = ""
+                meta_price = psoup.select_one("meta[property='product:price:amount']")
+                if meta_price:
+                    price = meta_price["content"]
+
                 products.append({
-                    "brand": brand["name"],
-                    "category": brand["category"],
+                    "brand": self.brand,
+                    "category": self.category,
                     "name": name,
                     "price": price,
                     "image_url": image_url,
-                    "url": url
+                    "url": link
                 })
+            except Exception as e:
+                print(f"⚠️ Failed to scrape {link}: {e}")
 
-        if "boat-lifestyle" in brand["url"]:
-            items = await page.query_selector_all(".grid-product__content")
-            for item in items:
-                try:
-                    name = await item.query_selector_eval(".product-title", "el => el.innerText")
-                    price = await item.query_selector_eval(".price-item--regular", "el => el.innerText")
-                    image_url = await item.query_selector_eval("img", "el => el.src")
-                    url = await item.query_selector_eval("a", "el => el.href")
-                    products.append({
-                        "brand": brand["name"],
-                        "category": brand["category"],
-                        "name": name,
-                        "price": price,
-                        "image_url": image_url,
-                        "url": url
-                    })
-                except:
-                    continue
-        print(f"Scraped {len(products)} products")
-        return products
-
-    async def run_async(self):
-        all_products = []
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
-            page = await browser.new_page()
-            for brand in self.brands:
-                products = await self.scrape_brand(brand, page)
-                all_products.extend(products)
-            await browser.close()
-
-        with open(self.output_csv, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=["brand","category","name","price","image_url","url"])
+        # STEP 3: write to CSV
+        fieldnames = ["brand","category","name","price","image_url","url"]
+        with open(self.out_file, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
-            writer.writerows(all_products)
-        print(f"All products saved → {self.output_csv}")
-        return self.output_csv
+            writer.writerows(products)
 
-    def run(self):
-        return asyncio.run(self.run_async())
+        print(f"Scraped {len(products)} products")
+        print(f"All products saved → {self.out_file}")
+        return self.out_file
